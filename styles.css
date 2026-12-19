@@ -1,0 +1,83 @@
+.qtype_lewisbuilder {
+    max-width: 640px;
+}
+
+.qtype_lewisbuilder_group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.4rem;
+}
+
+.qtype_lewisbuilder .btn {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    color: inherit;
+    border-color: currentcolor;
+}
+
+.qtype_lewisbuilder .btn[aria-pressed="true"] {
+    background: #0f5ea8;
+    border-color: #0f5ea8;
+    color: #fff;
+}
+
+.qtype_lewisbuilder_howto {
+    margin-bottom: 0.6rem;
+}
+
+.qtype_lewisbuilder_howto summary {
+    padding: 0.5rem 0;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.qtype_lewisbuilder_help {
+    min-height: 3em;
+    font-size: 0.9em;
+}
+
+.qtype_lewisbuilder_board svg,
+.qtype_lewisbuilder_drawing svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.qtype_lewisbuilder_board svg {
+    border: 1px solid currentcolor;
+    border-radius: 6px;
+    touch-action: none;
+    cursor: crosshair;
+}
+
+.qtype_lewisbuilder_board g[tabindex]:focus-visible {
+    outline: 3px solid #0f5ea8;
+}
+
+.qtype_lewisbuilder_status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1.5rem;
+    margin-top: 0.4rem;
+}
+
+.qtype_lewisbuilder_charge strong {
+    display: inline-block;
+    min-width: 2.2em;
+    text-align: center;
+}
+
+.qtype_lewisbuilder_drawing {
+    display: inline-block;
+    width: 320px;
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+.qtype_lewisbuilder_key {
+    font-family: monospace;
+}
