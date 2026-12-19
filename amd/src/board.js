@@ -343,6 +343,33 @@ export const init = (id) => {
         return [p.x, p.y];
     };
 
+    /**
+     * Uses the tool where the board was tapped.
+     *
+     * @param {number} x
+     * @param {number} y
+     */
+    const tap = (x, y) => {
+        // Lone pairs are erased one at a time.
+        const near = atomAt(x, y, PAIR + 17);
+        if (tool === 'erase' && near !== null && isOnPair(near, x, y)) {
+            addTo(near, VALUES.pairs, -1, 0, 4);
+            return;
+        }
+        const k = bondAt(x, y);
+        // The middle of a short bond can be within reach of its atoms.
+        const i = atomAt(x, y, k === null ? REACH : ATOM);
+        if (i !== null) {
+            useOnAtom(i);
+        } else if (k !== null && tool === 'bond') {
+            cycleBond(k);
+        } else if (k !== null && tool === 'erase') {
+            change(() => drawing.b.splice(k, 1));
+        } else if (tool.startsWith('atom:') && isFree(x, y)) {
+            addAtom(tool.slice(5), x, y);
+        }
+    };
+
     svg.addEventListener('pointerdown', (e) => {
         if (!e.isPrimary || e.button) {
             return;
@@ -404,24 +431,7 @@ export const init = (id) => {
             }
             return;
         }
-        // Lone pairs are erased one at a time.
-        const near = atomAt(x, y, PAIR + 17);
-        if (tool === 'erase' && near !== null && isOnPair(near, x, y)) {
-            addTo(near, VALUES.pairs, -1, 0, 4);
-            return;
-        }
-        const k = bondAt(x, y);
-        // The middle of a short bond can be within reach of its atoms.
-        const i = atomAt(x, y, k === null ? REACH : ATOM);
-        if (i !== null) {
-            useOnAtom(i);
-        } else if (k !== null && tool === 'bond') {
-            cycleBond(k);
-        } else if (k !== null && tool === 'erase') {
-            change(() => drawing.b.splice(k, 1));
-        } else if (tool.startsWith('atom:') && isFree(x, y)) {
-            addAtom(tool.slice(5), x, y);
-        }
+        tap(x, y);
     });
 
     svg.addEventListener('keydown', (e) => {
