@@ -30,6 +30,8 @@ const ATOM = 20;
 const PAIR = 27;
 const REACH = 32;
 const APART = 60;
+const SKELETON = {width: 800, height: 420, length: 78, bonds: {C: 4, N: 3, O: 2, F: 1, Cl: 1, Br: 1, I: 1}};
+const FONT = 'Arial, Helvetica, sans-serif';
 const VALUES = {el: 0, x: 1, y: 2, pairs: 3, formal: 4};
 
 const el = (name, attributes, parent) => {
@@ -75,6 +77,94 @@ const pairDirections = (drawing, i, extra = 0) => {
         out.push(best.angle);
     }
     return out;
+};
+
+/**
+ * Draws a skeleton: every atom with the hydrogen atoms that are left out, like CH3.
+ *
+ * @param {Element} svg
+ * @param {Object} drawing
+ * @param {number|null} chosen the atom a bond starts from
+ * @returns {Element[]} the atoms
+ */
+const paintSkeleton = (svg, drawing, chosen = null) => {
+    svg.replaceChildren();
+    const labels = drawing.a.map(([symbol], i) => {
+        const used = drawing.b.reduce((n, b) => n + (b[0] === i || b[1] === i ? b[2] : 0), 0);
+        const hydrogens = Math.max(0, SKELETON.bonds[symbol] - used);
+        const half = 4 + symbol.length * 8 + (hydrogens ? 8 : 0) + (hydrogens > 1 ? 5 : 0);
+        return {symbol, hydrogens, half};
+    });
+    drawing.b.forEach(([i, j, order]) => {
+        const [p, q] = [drawing.a[i], drawing.a[j]];
+        const [dx, dy] = [q[1] - p[1], q[2] - p[2]];
+        const length = Math.hypot(dx, dy) || 1;
+        const [ux, uy] = [dx / length, dy / length];
+        // The line starts where it leaves the label.
+        const inset = (half) => Math.min(half / Math.max(Math.abs(ux), 0.01), 15 / Math.max(Math.abs(uy), 0.01), length / 2.6);
+        const [from, to] = [inset(labels[i].half), inset(labels[j].half)];
+        for (let k = 0; k < order; k++) {
+            const side = (k - (order - 1) / 2) * 7;
+            el('line', {
+                x1: p[1] + ux * from - uy * side, y1: p[2] + uy * from + ux * side,
+                x2: q[1] - ux * to - uy * side, y2: q[2] - uy * to + ux * side,
+                stroke: 'currentColor', 'stroke-width': 2.6, 'stroke-linecap': 'round',
+            }, svg);
+        }
+    });
+    return drawing.a.map(([, x, y], i) => {
+        const {symbol, hydrogens} = labels[i];
+        const g = el('g', {}, svg);
+        el('circle', {cx: x, cy: y, r: REACH, fill: i === chosen ? '#0f5ea8' : 'transparent', 'fill-opacity': 0.25}, g);
+        const text = el('text', {x, y, dy: '0.36em', 'text-anchor': 'middle', 'font-size': 22, 'font-family': FONT,
+            fill: 'currentColor'}, g);
+        // HO on the left end of a chain, OH everywhere else.
+        const bond = drawing.b.find((b) => b[0] === i || b[1] === i);
+        const isleft = symbol === 'O' && hydrogens === 1 && bond && drawing.a[bond[0] === i ? bond[1] : bond[0]][1] - x > 20;
+        el('tspan', {}, text).textContent = isleft ? 'HO' : symbol + (hydrogens ? 'H' : '');
+        if (hydrogens > 1) {
+            el('tspan', {dy: 5, 'font-size': 15}, text).textContent = hydrogens;
+        }
+        return g;
+    });
+};
+
+/**
+ * Where a new atom goes when it is attached to an atom of a skeleton: on with the zigzag, or away from the other bonds.
+ *
+ * @param {Object} drawing
+ * @param {number} i the atom
+ * @returns {number[]|null} the place, or null if there is no room
+ */
+const freePlace = (drawing, i) => {
+    const [, x, y] = drawing.a[i];
+    const directions = drawing.b.filter((b) => b[0] === i || b[1] === i).map((b) => {
+        const other = drawing.a[b[0] === i ? b[1] : b[0]];
+        return Math.atan2(other[2] - y, other[1] - x) * 180 / Math.PI;
+    });
+    if (!directions.length) {
+        // The first bond goes up to the right, so that the chain zigzags from left to right.
+        directions.push(90);
+    }
+    const gap = (p, q) => Math.abs(((p - q) % 360 + 540) % 360 - 180);
+    const fits = (values, size) => Math.max(...values) - Math.min(...values) <= size - 2 * EDGE;
+    let best = null;
+    for (let angle = -30; angle < 330; angle += 30) {
+        const radians = angle * Math.PI / 180;
+        const place = [Math.round(x + SKELETON.length * Math.cos(radians)), Math.round(y + SKELETON.length * Math.sin(radians))];
+        const room = Math.min(120, ...drawing.a.map((a) => Math.hypot(a[1] - place[0], a[2] - place[1])));
+        if (room < 45 || !fits([...drawing.a.map((a) => a[1]), place[0]], SKELETON.width)
+                || !fits([...drawing.a.map((a) => a[2]), place[1]], SKELETON.height)) {
+            continue;
+        }
+        // 120 degrees from the bond is best, which makes a zigzag. Around more bonds, as far from all of them as possible.
+        const apart = Math.min(180, ...directions.map((d) => gap(angle, d)));
+        const score = 120 - Math.abs(120 - apart) + 10 * Math.abs(Math.cos(radians)) + room / 20;
+        if (!best || score > best.score + 0.01) {
+            best = {score, place};
+        }
+    }
+    return best && best.place;
 };
 
 /**
@@ -159,12 +249,13 @@ export const show = (id) => {
     const xs = drawing.a.map((a) => a[1]);
     const ys = drawing.a.map((a) => a[2]);
     // Trimmed to the structure, but small ones are not blown up.
-    const width = Math.max(340, Math.max(...xs) - Math.min(...xs) + 170);
+    const skeleton = root.dataset.skeleton;
+    const width = Math.max(skeleton ? 560 : 340, Math.max(...xs) - Math.min(...xs) + (skeleton ? 110 : 170));
     const height = Math.max(130, Math.max(...ys) - Math.min(...ys) + 120);
     const x = (Math.max(...xs) + Math.min(...xs) - width) / 2;
     const y = (Math.max(...ys) + Math.min(...ys) - height) / 2;
     svg.setAttribute('viewBox', `${x} ${y} ${width} ${height}`);
-    paint(svg, drawing);
+    (skeleton ? paintSkeleton : paint)(svg, drawing);
 };
 
 /**
@@ -180,7 +271,9 @@ export const init = (id) => {
     root.dataset.ready = '1';
     const input = root.querySelector('input[type=hidden]');
     const region = (name) => root.querySelector(`[data-region="${name}"]`);
-    const svg = el('svg', {viewBox: `0 0 ${WIDTH} ${HEIGHT}`, role: 'group', 'aria-label': root.dataset.boardlabel},
+    const skeleton = Boolean(root.dataset.skeleton);
+    const [boardWidth, boardHeight] = skeleton ? [SKELETON.width, SKELETON.height] : [WIDTH, HEIGHT];
+    const svg = el('svg', {viewBox: `0 0 ${boardWidth} ${boardHeight}`, role: 'group', 'aria-label': root.dataset.boardlabel},
         region('board'));
     const history = [];
     let drawing = {a: [], b: [], q: 0};
@@ -195,7 +288,7 @@ export const init = (id) => {
     }
 
     const refresh = () => {
-        paint(svg, drawing, chosen).forEach((g, i) => {
+        (skeleton ? paintSkeleton : paint)(svg, drawing, chosen).forEach((g, i) => {
             const a = drawing.a[i];
             const bonds = drawing.b.filter((b) => b[0] === i || b[1] === i)
                 .map((b) => drawing.a[b[0] === i ? b[1] : b[0]][0] + ' ×' + b[2]).join(', ');
@@ -265,8 +358,31 @@ export const init = (id) => {
 
     const addAtom = (symbol, x, y) => change(() => {
         if (drawing.a.length < 30) {
-            drawing.a.push([symbol, Math.round(limit(x, EDGE, WIDTH - EDGE)), Math.round(limit(y, EDGE, HEIGHT - EDGE)), 0, 0]);
+            const place = [limit(x, EDGE, boardWidth - EDGE), limit(y, EDGE, boardHeight - EDGE)];
+            drawing.a.push([symbol, ...place.map(Math.round), 0, 0]);
         }
+    });
+
+    /**
+     * Attaches a new atom to an atom of a skeleton. If it does not fit on the board, the whole drawing moves over.
+     *
+     * @param {string} symbol
+     * @param {number} i
+     */
+    const attach = (symbol, i) => change(() => {
+        const place = drawing.a.length < 30 ? freePlace(drawing, i) : null;
+        if (!place) {
+            return;
+        }
+        drawing.a.push([symbol, ...place, 0, 0]);
+        drawing.b.push([i, drawing.a.length - 1, 1]);
+        [[1, boardWidth], [2, boardHeight]].forEach(([k, size]) => {
+            const values = drawing.a.map((a) => a[k]);
+            const move = Math.max(0, EDGE - Math.min(...values)) - Math.max(0, Math.max(...values) - size + EDGE);
+            drawing.a.forEach((a) => {
+                a[k] += move;
+            });
+        });
     });
 
     const cycleBond = (k) => change(() => {
@@ -304,7 +420,9 @@ export const init = (id) => {
      * @param {number} i
      */
     const useOnAtom = (i) => {
-        if (tool.startsWith('atom:')) {
+        if (tool.startsWith('atom:') && skeleton) {
+            attach(tool.slice(5), i);
+        } else if (tool.startsWith('atom:')) {
             change(() => {
                 drawing.a[i][VALUES.el] = tool.slice(5);
             });
@@ -352,7 +470,7 @@ export const init = (id) => {
     const tap = (x, y) => {
         // Lone pairs are erased one at a time.
         const near = atomAt(x, y, PAIR + 17);
-        if (tool === 'erase' && near !== null && isOnPair(near, x, y)) {
+        if (tool === 'erase' && !skeleton && near !== null && isOnPair(near, x, y)) {
             addTo(near, VALUES.pairs, -1, 0, 4);
             return;
         }
@@ -391,8 +509,8 @@ export const init = (id) => {
         }
         const a = drawing.a[drag.from];
         if (tool === 'move') {
-            a[1] = Math.round(limit(x, EDGE, WIDTH - EDGE));
-            a[2] = Math.round(limit(y, EDGE, HEIGHT - EDGE));
+            a[1] = Math.round(limit(x, EDGE, boardWidth - EDGE));
+            a[2] = Math.round(limit(y, EDGE, boardHeight - EDGE));
             refresh();
         } else if (tool === 'bond') {
             refresh();
@@ -443,8 +561,8 @@ export const init = (id) => {
         e.preventDefault();
         if (steps[e.key]) {
             change(() => {
-                drawing.a[i][1] = limit(drawing.a[i][1] + steps[e.key][0], EDGE, WIDTH - EDGE);
-                drawing.a[i][2] = limit(drawing.a[i][2] + steps[e.key][1], EDGE, HEIGHT - EDGE);
+                drawing.a[i][1] = limit(drawing.a[i][1] + steps[e.key][0], EDGE, boardWidth - EDGE);
+                drawing.a[i][2] = limit(drawing.a[i][2] + steps[e.key][1], EDGE, boardHeight - EDGE);
             });
         } else {
             useOnAtom(i);
@@ -486,7 +604,7 @@ export const init = (id) => {
         choose(button.dataset.tool);
         // From the keyboard (no mouse click), an atom goes to the next free place.
         if (e.detail === 0 && tool.startsWith('atom:')) {
-            const spots = [HEIGHT / 2, HEIGHT / 2 - 90, HEIGHT / 2 + 90]
+            const spots = [boardHeight / 2, boardHeight / 2 - 90, boardHeight / 2 + 90]
                 .flatMap((y) => [300, 210, 390, 120, 480].map((x) => [x, y]));
             const spot = spots.find(([x, y]) => isFree(x, y));
             if (spot) {

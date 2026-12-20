@@ -25,6 +25,9 @@
 // phpcs:disable moodle.Files.MoodleInternal.MoodleInternalGlobalState
 
 use qtype_lewisbuilder\local\checker;
+use qtype_lewisbuilder\local\organic_checker;
+use qtype_lewisbuilder\local\organic_name;
+use qtype_lewisbuilder\local\skeleton;
 use qtype_lewisbuilder\local\smiles;
 use qtype_lewisbuilder\local\structure;
 use qtype_lewisbuilder\local\structure_exception;
@@ -32,7 +35,7 @@ use qtype_lewisbuilder\local\structure_exception;
 if (PHP_SAPI !== 'cli') {
     die();
 }
-foreach (['structure_exception', 'structure', 'smiles', 'checker'] as $class) {
+foreach (['structure_exception', 'structure', 'smiles', 'checker', 'organic_name', 'skeleton', 'organic_checker'] as $class) {
     require_once(__DIR__ . "/../classes/local/$class.php");
 }
 
@@ -156,7 +159,7 @@ $check('the same bond twice', structure::from_json('{"a":[["H",1,1,0,0],["H",9,9
 $check(
     'numbers are limited',
     structure::from_json('{"a":[["H",-5,9999,77,-9]],"b":[],"q":99}')->to_json(),
-    '{"a":[["H",0,360,4,-4]],"b":[],"q":4}'
+    '{"a":[["H",0,800,4,-4]],"b":[],"q":4}'
 );
 $check('summary', (new checker('CN^-', '[C-]#N'))->keys[0]->summary(), 'C≡N; lone pairs: C 1, N 1; formal charges: C -; charge -');
 
@@ -167,6 +170,82 @@ $check('key: not SMILES', $err(fn() => new checker('H2O', 'water')), 'smiles');
 $check('key: ring', $err(fn() => smiles::parse('C1CC1')), 'smiles');
 $check('key: odd electrons', $err(fn() => new checker('NO', '[N]=O')), 'electrons');
 $check('key: open bracket', $err(fn() => smiles::parse('C(C')), 'smiles');
+
+// Organic names: the IUPAC name is found again from the structure, written the school way.
+$names = [
+    'methane' => '', 'decane' => '', '2-methylbutane' => '', '3,3-dimethylpentane' => '', '4-isopropyl-3-methylheptane' => '',
+    '7-ethyl-2,2-dimethyl-4-propylnonane' => '', '4-ethyl-2,4-dimethylheptane' => '', '1,3-dipropylcyclohexane' => '',
+    '3-methyl-3-hexene' => '', 'but-2-ene' => '2-butene', '1-propene' => 'propene', '2,6-dimethyl-3-heptyne' => '',
+    'chloroethene' => '1-chloroethene', '3-methylcyclobutene' => '', 'trans-4-octene' => '4-octene', '3-ethyl-2-hexanone' => '',
+    '3-methyl hexanal' => '3-methylhexanal',
+    'Propanone' => 'propanone', 'butanone' => '', 'ethanoic acid' => '', '3-octanol' => '', 'pentan-2-ol' => '2-pentanol',
+    '3-buten-2-ol' => '', '1,3-butadiene' => '', '1,2-ethanediol' => '', 'cyclohexanol' => '', '2-methylcyclohexanol' => '',
+    'methyl ethanoate' => '', 'ethyl propanoate' => '', 'dichloromethane' => '', 'tetrachloromethane' => '', 'chloroethane' => '',
+    '2-chloro-3-methylbutane' => '', '1-butanamine' => '', 'trimethylamine' => '', '4-tert-butylheptane' => '',
+    'tert-butylcyclohexane' => '', '2 - methyl pentane' => '2-methylpentane', 'cyclopropylcyclohexane' => null,
+    // Not the IUPAC names, but they can be read.
+    '3-methyl-2-butene' => '2-methyl-2-butene', '2-ethylbutane' => '3-methylpentane', '4-methylpentane' => '2-methylpentane',
+    '2-ethyl-3-methyl-4-octanol' => '3,4-dimethyl-5-nonanol', '5-isopropyl-2-methyl-3-heptyne' => '5-ethyl-2,6-dimethyl-3-heptyne',
+    '3,3-diethyl-5,6-dimethylheptane' => '5,5-diethyl-2,3-dimethylheptane', 'propyl pentyl ether' => '1-propoxypentane',
+];
+foreach ($names as $typed => $best) {
+    $check("name $typed", skeleton::name(organic_name::parse($typed)->structure)?->write(), $best === '' ? $typed : $best);
+}
+foreach (
+    ['butene' => 'position', 'propanol' => 'position', 'chloropropane' => 'position', '2,2-methylpropane' => 'multiplier',
+        '2-dimethylbutane' => 'multiplier', '5-methylbutane' => 'impossible', '2,2,2-trimethylbutane' => 'impossible',
+        '3-butanal' => 'impossible', '1-pentanone' => 'impossible', 'metylbutane' => 'name', '2-methylbutan' => 'name',
+        '' => 'name',
+        'pentanoic' => 'name', '3-pentyne-ane' => 'name'] as $typed => $code
+) {
+    $check("name $typed cannot be used", $err(fn() => organic_name::parse($typed)), $code);
+}
+$typed = function (string $key, string $answer): string {
+    $r = (new organic_checker($key))->grade_name($answer);
+    return $r['fraction'] . ' ' . implode(' ', array_column($r['codes'], 'code'));
+};
+$check('typed: right', $typed('2-methylbutane', ' 2-Methyl Butane'), '1 ');
+$check('typed: new style', $typed('2-pentanol', 'pentan-2-ol'), '1 ');
+$check('typed: order of the groups', $typed('4-ethyl-2-methylhexane', '2-methyl-4-ethylhexane'), '1 ');
+$check('typed: both names of an ether', $typed('ethyl methyl ether', 'methoxyethane'), '1 ');
+$check('typed: both names of an amine', $typed('1-propanamine', 'propylamine'), '1 ');
+$check('typed: common name', $typed('propanone or acetone', 'Acetone'), '1 ');
+$check('typed: chain numbered from the wrong end', $typed('2-methylpentane', '4-methylpentane'), '0 name_rules');
+$check('typed: not the longest chain', $typed('3-methylpentane', '2-ethylbutane'), '0 name_rules');
+$check('typed: no position', $typed('2-pentene', 'pentene'), '0 name_position');
+$check('typed: other length', $typed('2-methylbutane', '2-methylpentane'), '0 name_carbons');
+$check('typed: other ending', $typed('2-pentene', '2-pentyne'), '0 name_ending');
+$check('typed: isomer', $typed('2-methylpentane', '3-methylpentane'), '0 name_isomer');
+$check('typed: not a name', $typed('2-methylpentane', 'no idea'), '0 name_name');
+$built = function (string $key, string $answer) use ($codes): string {
+    // Built with the atoms in another order.
+    $s = skeleton::place(organic_name::parse($answer));
+    $n = count($s->atoms);
+    $s->atoms = array_reverse($s->atoms);
+    $s->bonds = array_map(fn($b) => [$n - 1 - $b[1], $n - 1 - $b[0], $b[2]], $s->bonds);
+    $r = (new organic_checker($key))->grade(structure::from_json($s->to_json()));
+    return $r['fraction'] . ' ' . implode(' ', $codes($r));
+};
+$check('built: right', $built('4-ethyl-2,4-dimethylheptane', '4-ethyl-2,4-dimethylheptane'), '1 ');
+$check('built: ring', $built('2-methylcyclohexanol', '2-methylcyclohexanol'), '1 ');
+$check('built: isomer', $built('2-methylpentane', '3-methylpentane'), '0 isomer built');
+$check('built: bond', $built('2-pentene', '2-pentyne'), '0 orders built');
+$check('built: group', $built('2-pentanol', 'pentane'), '0 group built');
+$check('built: carbons', $built('2-methylpentane', '2-methylbutane'), '0 carbons built');
+$five = $draw([['C'], ['C'], ['C'], ['C'], ['C'], ['C']], [[0, 1, 1], [0, 2, 1], [0, 3, 1], [0, 4, 1], [0, 5, 1]]);
+$check('built: five bonds', $codes((new organic_checker('hexane'))->grade($five)), ['overbonded']);
+$check('a better name for the key', (new organic_checker('3-methyl-2-butene'))->better_name(), '2-methyl-2-butene');
+$check('a good key', (new organic_checker('dimethyl ether'))->better_name(), null);
+foreach ([...array_keys(array_filter($names, fn($n) => $n === '')), 'pentyl propyl ether', '2,2,3,3-tetramethylbutane'] as $n) {
+    $close = 1000;
+    $s = (new organic_checker($n))->keys[0];
+    foreach ($s->atoms as $i => $a) {
+        foreach (array_slice($s->atoms, $i + 1) as $b) {
+            $close = min($close, hypot($a['x'] - $b['x'], $a['y'] - $b['y']));
+        }
+    }
+    $check("$n: atoms do not overlap", $close > 38, true);
+}
 
 $start = microtime(true);
 $c = new checker('SF6', 'FS(F)(F)(F)(F)F');

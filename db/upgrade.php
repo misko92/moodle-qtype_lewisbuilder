@@ -41,5 +41,14 @@ function xmldb_qtype_lewisbuilder_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026122000, 'qtype', 'lewisbuilder');
     }
 
+    if ($oldversion < 2026122100) {
+        $table = new xmldb_table('qtype_lewisbuilder_options');
+        $field = new xmldb_field('mode', XMLDB_TYPE_INTEGER, '2', null, XMLDB_NOTNULL, null, '0', 'structures');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_plugin_savepoint(true, 2026122100, 'qtype', 'lewisbuilder');
+    }
+
     return true;
 }

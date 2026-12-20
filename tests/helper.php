@@ -22,11 +22,13 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class qtype_lewisbuilder_test_helper extends question_test_helper {
-    /** @var array name => [structures, must formal charges be shown?, is the electron count shown?] */
+    /** @var array name => [structures, must formal charges be shown?, is the electron count shown?, what students do] */
     const EXAMPLES = [
         'water' => ['H2O = O | 8 valence electrons', 0, 1],
         'nitrate' => ["NO3^- = [O-][N+](=O)[O-]", 1, 0],
         'versions' => ["H2O = O\n# a comment\nCO2 = O=C=O | two double bonds\nHCN = C#N", 0, 0],
+        'build' => ["2-methyl-2-butene | five carbons", 0, 0, 1],
+        'name' => ["2-methylbutane | five carbons\npropanone or acetone", 0, 0, 2],
     ];
 
     #[\Override]
@@ -47,7 +49,7 @@ class qtype_lewisbuilder_test_helper extends question_test_helper {
         $q->name = "Lewis structure $which";
         $q->questiontext = 'Draw the Lewis structure for {formula}.';
         $q->generalfeedback = 'Note: {note}';
-        [$q->structures, $q->showformal, $q->showcount] = self::EXAMPLES[$which];
+        [$q->structures, $q->showformal, $q->showcount, $q->mode] = self::EXAMPLES[$which] + [3 => 0];
         test_question_maker::set_standard_combined_feedback_fields($q);
         $q->qtype = question_bank::get_qtype('lewisbuilder');
         return $q;
@@ -67,7 +69,7 @@ class qtype_lewisbuilder_test_helper extends question_test_helper {
         $form->defaultmark = 1;
         $form->penalty = 0.3333333;
         $form->status = \core_question\local\bank\question_version_status::QUESTION_STATUS_READY;
-        [$form->structures, $form->showformal, $form->showcount] = self::EXAMPLES[$which];
+        [$form->structures, $form->showformal, $form->showcount, $form->mode] = self::EXAMPLES[$which] + [3 => 0];
         $form->showhints = 1;
         test_question_maker::set_standard_combined_feedback_form_data($form);
         $form->hint = [['text' => 'Count the valence electrons.', 'format' => FORMAT_HTML]];
@@ -126,5 +128,41 @@ class qtype_lewisbuilder_test_helper extends question_test_helper {
      */
     public function get_lewisbuilder_question_form_data_versions() {
         return $this->form('versions');
+    }
+
+    /**
+     * The build question.
+     *
+     * @return qtype_lewisbuilder_question
+     */
+    public function make_lewisbuilder_question_build() {
+        return $this->make('build');
+    }
+
+    /**
+     * The form data of the build question.
+     *
+     * @return stdClass
+     */
+    public function get_lewisbuilder_question_form_data_build() {
+        return $this->form('build');
+    }
+
+    /**
+     * The name question.
+     *
+     * @return qtype_lewisbuilder_question
+     */
+    public function make_lewisbuilder_question_name() {
+        return $this->make('name');
+    }
+
+    /**
+     * The form data of the name question.
+     *
+     * @return stdClass
+     */
+    public function get_lewisbuilder_question_form_data_name() {
+        return $this->form('name');
     }
 }

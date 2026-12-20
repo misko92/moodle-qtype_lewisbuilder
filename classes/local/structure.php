@@ -36,6 +36,9 @@ class structure {
     /** @var int Width of the drawing area. */
     const WIDTH = 600;
 
+    /** @var int Largest place an atom can have: the board for skeletons is larger. */
+    const MAX_PLACE = 800;
+
     /** @var int Height of the drawing area. */
     const HEIGHT = 360;
 
@@ -71,7 +74,7 @@ class structure {
             if (!is_array($a) || !array_is_list($a) || count($a) !== 5 || !is_string($a[0]) || !isset(self::VALENCE[$a[0]])) {
                 return null;
             }
-            $out->atoms[] = ['el' => $a[0], 'x' => $int($a[1], 0, self::WIDTH), 'y' => $int($a[2], 0, self::HEIGHT),
+            $out->atoms[] = ['el' => $a[0], 'x' => $int($a[1], 0, self::MAX_PLACE), 'y' => $int($a[2], 0, self::MAX_PLACE),
                 'lp' => $int($a[3], 0, 4), 'fc' => $int($a[4], -4, 4)];
         }
         foreach ($data['b'] as $b) {

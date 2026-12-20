@@ -22,6 +22,7 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use qtype_lewisbuilder\local\skeleton;
 use qtype_lewisbuilder\local\structure;
 
 /**
@@ -37,16 +38,17 @@ class qtype_lewisbuilder_renderer extends qtype_with_combined_feedback_renderer 
         $question = $qa->get_question();
         $answer = (string)$qa->get_last_qt_var('answer', '');
         $out = html_writer::div($question->format_questiontext($qa), 'qtext');
-        if ($options->readonly) {
+        if ((int)$question->mode === qtype_lewisbuilder_question::NAME) {
+            $out .= $this->naming($qa, $options, $answer);
+        } else if ($options->readonly) {
             $drawn = structure::from_json($answer);
             $mark = '';
             if ($options->correctness) {
                 $mark = $this->feedback_image($question->grade_details(['answer' => $answer])['fraction']);
             }
-            $out .= html_writer::div(
-                ($drawn ? $this->drawing($drawn) : html_writer::div(get_string('nodrawing', 'qtype_lewisbuilder'))) . $mark,
-                'ablock'
-            );
+            $shown = $drawn ? $this->drawing($drawn, (bool)$question->mode)
+                : html_writer::div(get_string('nodrawing', 'qtype_lewisbuilder'));
+            $out .= html_writer::div($shown . $mark, 'ablock');
         } else {
             $out .= html_writer::div($this->board($question, $qa->get_qt_field_name('answer'), $answer), 'ablock');
         }
@@ -58,6 +60,34 @@ class qtype_lewisbuilder_renderer extends qtype_with_combined_feedback_renderer 
     }
 
     /**
+     * The structure of an organic compound, and the box for its name.
+     *
+     * @param question_attempt $qa
+     * @param question_display_options $options
+     * @param string $answer
+     * @return string
+     */
+    protected function naming(question_attempt $qa, question_display_options $options, string $answer): string {
+        $question = $qa->get_question();
+        $name = $qa->get_qt_field_name('answer');
+        $attributes = ['type' => 'text', 'name' => $name, 'id' => $name, 'value' => $answer, 'size' => 40, 'maxlength' => 200,
+            'class' => 'form-control d-inline-block w-auto mw-100', 'autocomplete' => 'off', 'autocapitalize' => 'none',
+            'autocorrect' => 'off', 'spellcheck' => 'false'];
+        $mark = '';
+        if ($options->readonly) {
+            $attributes['readonly'] = 'readonly';
+        }
+        if ($options->correctness) {
+            $fraction = $question->grade_details(['answer' => $answer])['fraction'];
+            $attributes['class'] .= ' ' . $this->feedback_class($fraction);
+            $mark = $this->feedback_image($fraction);
+        }
+        return html_writer::div($this->drawing($question->get_checker()->keys[0], true, true), 'my-2')
+            . html_writer::div(html_writer::tag('label', get_string('nameis', 'qtype_lewisbuilder'), ['for' => $name]) . ' '
+                . html_writer::empty_tag('input', $attributes) . $mark, 'ablock');
+    }
+
+    /**
      * The board where a structure is drawn.
      *
      * @param qtype_lewisbuilder_question $question
@@ -66,17 +96,20 @@ class qtype_lewisbuilder_renderer extends qtype_with_combined_feedback_renderer 
      * @return string
      */
     protected function board(qtype_lewisbuilder_question $question, string $name, string $answer): string {
-        $key = $question->get_checker()->keys[0];
+        $checker = $question->get_checker();
+        $key = $checker->keys[0];
+        $organic = (bool)$question->mode;
         $str = fn($s, $a = null) => get_string($s, 'qtype_lewisbuilder', $a);
         $button = fn($data, $text, $label, $class = '') => html_writer::tag('button', $text, $data + [
             'type' => 'button', 'class' => trim("btn btn-outline-secondary $class"), 'title' => $label, 'aria-label' => $label]);
         $tool = fn($tool, $text, $label) => $button(['data-tool' => $tool, 'aria-pressed' => 'false'], $text, $label);
         $atoms = '';
-        foreach (array_keys($key->counts()) as $el) {
-            $atoms .= $tool("atom:$el", $el, $str('addatom', $el));
+        foreach ($organic ? $checker->elements() : array_keys($key->counts()) as $el) {
+            $atoms .= $tool("atom:$el", $el, $str($organic ? 'attachatom' : 'addatom', $el));
         }
         $tools = '';
-        foreach (['bond', 'pair', 'move', 'erase', ...($question->showformal ? ['plus', 'minus'] : [])] as $t) {
+        $showformal = !$organic && $question->showformal;
+        foreach (['bond', ...($organic ? [] : ['pair']), 'move', 'erase', ...($showformal ? ['plus', 'minus'] : [])] as $t) {
             $tools .= $tool($t, $str("tool_$t"), $str("tool_{$t}_help"));
         }
         $bar = html_writer::div($atoms, 'qtype_lewisbuilder_group', ['role' => 'group', 'aria-label' => $str('atoms')])
@@ -87,7 +120,7 @@ class qtype_lewisbuilder_renderer extends qtype_with_combined_feedback_renderer 
                 'qtype_lewisbuilder_group'
             );
         $status = '';
-        if ($question->showcount) {
+        if (!$organic && $question->showcount) {
             $count = html_writer::tag('strong', '0', ['data-region' => 'count']);
             $status = html_writer::span($str('electronsdrawn') . ' ' . $count);
         }
@@ -99,8 +132,8 @@ class qtype_lewisbuilder_renderer extends qtype_with_combined_feedback_renderer 
                 'qtype_lewisbuilder_charge'
             );
         }
-        $howto = array_keys(array_filter(['atoms' => true, 'bonds' => true, 'pairs' => true,
-            'formal' => $question->showformal, 'charge' => $key->charge !== 0, 'fix' => true]));
+        $howto = $organic ? ['start', 'attach', 'orders', 'ring', 'fixskeleton'] : array_keys(array_filter(['atoms' => true,
+            'bonds' => true, 'pairs' => true, 'formal' => $showformal, 'charge' => $key->charge !== 0, 'fix' => true]));
         $howto = html_writer::tag('details', html_writer::tag('summary', $str('howto'))
             . html_writer::alist(array_map(fn($h) => $str("howto_$h"), $howto)), ['class' => 'qtype_lewisbuilder_howto']);
         $id = html_writer::random_id('lewis');
@@ -111,7 +144,8 @@ class qtype_lewisbuilder_renderer extends qtype_with_combined_feedback_renderer 
                 . html_writer::div($status, 'qtype_lewisbuilder_status')
                 . html_writer::empty_tag('input', ['type' => 'hidden', 'name' => $name, 'value' => $answer]),
             'qtype_lewisbuilder',
-            ['id' => $id, 'data-atomlabel' => $str('atomlabel'), 'data-boardlabel' => $str('boardlabel')]
+            ['id' => $id, 'data-atomlabel' => $str($organic ? 'atomlabelskeleton' : 'atomlabel'),
+                'data-boardlabel' => $str('boardlabel'), 'data-skeleton' => $organic ? '1' : '']
         );
     }
 
@@ -119,13 +153,18 @@ class qtype_lewisbuilder_renderer extends qtype_with_combined_feedback_renderer 
      * A finished drawing.
      *
      * @param structure $structure
+     * @param bool $organic show the hydrogen atoms that are left out?
+     * @param bool $secret is its name the answer to the question?
      * @return string
      */
-    protected function drawing(structure $structure): string {
+    protected function drawing(structure $structure, bool $organic = false, bool $secret = false): string {
         $id = html_writer::random_id('lewis');
         $this->page->requires->js_call_amd('qtype_lewisbuilder/board', 'show', [$id]);
-        return html_writer::div('', 'qtype_lewisbuilder_drawing', ['id' => $id, 'role' => 'img',
-            'aria-label' => $structure->summary(), 'data-drawing' => $structure->to_json()]);
+        $names = $organic && !$secret ? skeleton::names($structure) : [];
+        $label = $names ? end($names)->write() : $structure->summary();
+        return html_writer::div('', 'qtype_lewisbuilder_drawing' . ($organic ? ' qtype_lewisbuilder_skeleton' : ''), ['id' => $id,
+            'role' => 'img', 'aria-label' => $label, 'data-drawing' => $structure->to_json(),
+            'data-skeleton' => $organic ? '1' : '']);
     }
 
     #[\Override]
@@ -136,20 +175,30 @@ class qtype_lewisbuilder_renderer extends qtype_with_combined_feedback_renderer 
         $out = '';
         if ($question->showhints && $question->is_gradable_response($response)) {
             $items = '';
-            foreach ($question->grade_details($response)['codes'] as $c) {
+            $details = $question->grade_details($response);
+            foreach ($details['codes'] as $c) {
                 $line = get_string('hint_' . $c['code'], 'qtype_lewisbuilder', array_map(fn($v) => s($v), $c['a']));
                 $items .= html_writer::tag('li', format_text($line, FORMAT_HTML, ['para' => false]));
             }
             $out = $items ? html_writer::tag('ul', $items, ['class' => 'qtype_lewisbuilder_hints']) : '';
+            if (!empty($details['structure'])) {
+                $out .= html_writer::div(get_string('thatnameis', 'qtype_lewisbuilder'))
+                    . $this->drawing($details['structure'], true);
+            }
         }
         return $out . $this->combined_feedback($qa);
     }
 
     #[\Override]
     public function correct_response(question_attempt $qa) {
-        $keys = $qa->get_question()->get_checker()->keys;
+        $question = $qa->get_question();
+        if ((int)$question->mode === qtype_lewisbuilder_question::NAME) {
+            return get_string('correctname', 'qtype_lewisbuilder', s($question->shown_formula()));
+        }
+        $keys = $question->get_checker()->keys;
+        $drawings = array_map(fn($k) => $this->drawing($k, (bool)$question->mode), $keys);
         $note = count($keys) > 1 ? 'correctstructures' : 'correctstructure';
         return html_writer::div(get_string($note, 'qtype_lewisbuilder'))
-            . html_writer::div(implode('', array_map(fn($k) => $this->drawing($k), $keys)), 'qtype_lewisbuilder_keys');
+            . html_writer::div(implode('', $drawings), 'qtype_lewisbuilder_keys');
     }
 }

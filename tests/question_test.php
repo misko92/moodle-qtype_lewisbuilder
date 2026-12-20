@@ -70,6 +70,61 @@ final class question_test extends \advanced_testcase {
         }
     }
 
+    public function test_organic_build(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $generator->create_question_category([]);
+        $saved = $generator->create_question('lewisbuilder', 'build', ['category' => $category->id]);
+        $q = question_bank::load_question($saved->id);
+        $this->assertEquals(1, $q->mode);
+        $this->assertEquals(1.0, $q->grade_response($q->get_correct_response())[0]);
+        // The same carbons with a single bond.
+        $answer = str_replace(',2]', ',1]', $q->get_correct_response()['answer']);
+        $this->assertEquals(0, $q->grade_response(['answer' => $answer])[0]);
+        $this->assertEquals('2-methylbutane', $q->summarise_response(['answer' => $answer]));
+        $html = $this->finished($q, ['answer' => $answer]);
+        $this->assertStringContainsString('check which bonds are single, double or triple', $html);
+        $this->assertStringContainsString('The structure you built is 2-methylbutane.', $html);
+        $this->assertStringContainsString('Draw the Lewis structure for 2-methyl-2-butene.', $html);
+    }
+
+    public function test_organic_name(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $q = test_question_maker::make_question('lewisbuilder', 'name');
+        $this->assertEquals(2, $q->get_num_variants());
+        $html = $this->finished($q, ['answer' => '3-methylbutane']);
+        $this->assertStringContainsString('does not follow the IUPAC rules', $html);
+        $this->assertStringContainsString('The correct name is: 2-methylbutane', $html);
+        $this->assertStringNotContainsString('aria-label="2-methylbutane"', $html);
+        $html = $this->finished($q, ['answer' => '2-methylpentane']);
+        $this->assertStringContainsString('The name you typed belongs to this structure:', $html);
+        $this->assertFalse($q->is_complete_response(['answer' => ' ']));
+        $q->start_attempt(new question_attempt_step(), 2);
+        $this->assertEquals(1.0, $q->grade_response(['answer' => 'Acetone'])[0]);
+        $this->assertEquals(1.0, $q->grade_response(['answer' => 'propan-2-one'])[0]);
+    }
+
+    /**
+     * Answers a question in a finished attempt.
+     *
+     * @param \question_definition $q
+     * @param array $response
+     * @return string the HTML of the review
+     */
+    protected function finished(\question_definition $q, array $response): string {
+        $quba = \question_engine::make_questions_usage_by_activity('core_question_preview', \context_system::instance());
+        $quba->set_preferred_behaviour('deferredfeedback');
+        $slot = $quba->add_question($q);
+        $quba->start_question($slot, 1);
+        $quba->process_action($slot, $response);
+        $quba->finish_all_questions();
+        $options = new \question_display_options();
+        $options->readonly = true;
+        return $quba->render_question($slot, $options);
+    }
+
     public function test_versions(): void {
         $q = test_question_maker::make_question('lewisbuilder', 'versions');
         $this->assertEquals(3, $q->get_num_variants());

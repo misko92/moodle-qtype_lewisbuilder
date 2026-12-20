@@ -23,6 +23,7 @@
  */
 
 use qtype_lewisbuilder\local\checker;
+use qtype_lewisbuilder\local\organic_checker;
 use qtype_lewisbuilder\local\structure_exception;
 
 /**
@@ -36,6 +37,12 @@ class qtype_lewisbuilder_edit_form extends question_edit_form {
     protected function definition_inner($mform) {
         $mform->addElement('header', 'keyhdr', get_string('keyheader', 'qtype_lewisbuilder'));
         $mform->setExpanded('keyhdr');
+        $mform->addElement('select', 'mode', get_string('mode', 'qtype_lewisbuilder'), [
+            qtype_lewisbuilder_question::LEWIS => get_string('mode_lewis', 'qtype_lewisbuilder'),
+            qtype_lewisbuilder_question::BUILD => get_string('mode_build', 'qtype_lewisbuilder'),
+            qtype_lewisbuilder_question::NAME => get_string('mode_name', 'qtype_lewisbuilder'),
+        ]);
+        $mform->setDefault('mode', $this->get_default_value('mode', qtype_lewisbuilder_question::LEWIS));
         $mform->addElement(
             'textarea',
             'structures',
@@ -50,6 +57,8 @@ class qtype_lewisbuilder_edit_form extends question_edit_form {
             $mform->setDefault($name, $this->get_default_value($name, $default));
             $mform->addHelpButton($name, $name, 'qtype_lewisbuilder');
         }
+        $mform->hideIf('showformal', 'mode', 'neq', qtype_lewisbuilder_question::LEWIS);
+        $mform->hideIf('showcount', 'mode', 'neq', qtype_lewisbuilder_question::LEWIS);
         $this->add_combined_feedback_fields(false);
         $this->add_interactive_settings();
     }
@@ -69,11 +78,20 @@ class qtype_lewisbuilder_edit_form extends question_edit_form {
     #[\Override]
     public function validation($data, $files) {
         $errors = parent::validation($data, $files);
-        $versions = qtype_lewisbuilder_question::split_versions($data['structures'] ?? '');
+        $organic = !empty($data['mode']);
+        $versions = qtype_lewisbuilder_question::split_versions($data['structures'] ?? '', $organic);
         $bad = $versions ? [] : [get_string('required')];
         foreach ($versions as $i => $v) {
             try {
-                new checker($v['formula'], $v['structure']);
+                if ($organic) {
+                    $better = (new organic_checker($v['formula']))->better_name();
+                    if ($better !== null) {
+                        $bad[] = get_string('key_line', 'qtype_lewisbuilder', ['line' => $i + 1,
+                            'problem' => get_string('key_better', 'qtype_lewisbuilder', s($better))]);
+                    }
+                } else {
+                    new checker($v['formula'], $v['structure']);
+                }
             } catch (structure_exception $e) {
                 $bad[] = get_string('key_line', 'qtype_lewisbuilder', ['line' => $i + 1,
                     'problem' => get_string('key_' . $e->errorcode, 'qtype_lewisbuilder', s($e->detail))]);
