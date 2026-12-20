@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="question/type/lewisbuilder/db" VERSION="20261220" COMMENT="XMLDB file for the Lewis structure question type"
+<XMLDB PATH="question/type/lewisbuilder/db" VERSION="20261221" COMMENT="XMLDB file for the Lewis structure question type"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../../lib/xmldb/xmldb.xsd"
 >
@@ -9,6 +9,7 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="questionid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Foreign key references question.id."/>
         <FIELD NAME="structures" TYPE="text" NOTNULL="true" SEQUENCE="false" COMMENT="The key, one version per line: H2O = O | note. The formula, then the structure as SMILES."/>
+        <FIELD NAME="mode" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="0 = Lewis structure, 1 = build the structure of an organic name, 2 = type the name of an organic structure."/>
         <FIELD NAME="showformal" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = the formal charges must be shown."/>
         <FIELD NAME="showcount" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = show how many valence electrons have been drawn."/>
         <FIELD NAME="showhints" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="1 = say what is wrong after an attempt."/>

@@ -37,7 +37,7 @@ require_once($CFG->dirroot . '/question/type/lewisbuilder/question.php');
  */
 class qtype_lewisbuilder extends question_type {
     /** @var string[] The settings stored with the key, in the options table. */
-    const SETTINGS = ['structures', 'showformal', 'showcount', 'showhints'];
+    const SETTINGS = ['structures', 'mode', 'showformal', 'showcount', 'showhints'];
 
     #[\Override]
     public function extra_question_fields() {
@@ -64,7 +64,7 @@ class qtype_lewisbuilder extends question_type {
     #[\Override]
     public function save_defaults_for_new_questions(stdClass $fromform): void {
         parent::save_defaults_for_new_questions($fromform);
-        foreach (['showformal', 'showcount', 'showhints'] as $f) {
+        foreach (['mode', 'showformal', 'showcount', 'showhints'] as $f) {
             if (isset($fromform->$f)) {
                 $this->set_default_value($f, $fromform->$f);
             }
@@ -82,6 +82,7 @@ class qtype_lewisbuilder extends question_type {
             $options->id = $DB->insert_record('qtype_lewisbuilder_options', $options);
         }
         $options->structures = trim($question->structures);
+        $options->mode = min(max((int)($question->mode ?? 0), 0), qtype_lewisbuilder_question::NAME);
         $options->showformal = empty($question->showformal) ? 0 : 1;
         $options->showcount = empty($question->showcount) ? 0 : 1;
         $options->showhints = isset($question->showhints) ? (empty($question->showhints) ? 0 : 1) : 1;
@@ -122,6 +123,7 @@ class qtype_lewisbuilder extends question_type {
         $qo = $format->import_headers($data);
         $qo->qtype = 'lewisbuilder';
         $qo->structures = $format->getpath($data, ['#', 'structures', 0, '#'], '', true);
+        $qo->mode = (int)$format->getpath($data, ['#', 'mode', 0, '#'], 0);
         $qo->showformal = (int)$format->getpath($data, ['#', 'showformal', 0, '#'], 0);
         $qo->showcount = (int)$format->getpath($data, ['#', 'showcount', 0, '#'], 0);
         $qo->showhints = (int)$format->getpath($data, ['#', 'showhints', 0, '#'], 1);
@@ -134,7 +136,7 @@ class qtype_lewisbuilder extends question_type {
     public function export_to_xml($question, qformat_xml $format, $extra = null) {
         $o = $question->options;
         $out = '    <structures>' . $format->xml_escape($o->structures) . "</structures>\n";
-        foreach (['showformal', 'showcount', 'showhints'] as $f) {
+        foreach (['mode', 'showformal', 'showcount', 'showhints'] as $f) {
             $out .= "    <$f>" . $format->xml_escape((string)(0 + $o->$f)) . "</$f>\n";
         }
         $out .= $format->write_combined_feedback($o, $question->id, $question->contextid);

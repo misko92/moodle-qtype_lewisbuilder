@@ -78,6 +78,10 @@
     vertical-align: middle;
 }
 
+.qtype_lewisbuilder_skeleton {
+    width: 480px;
+}
+
 .qtype_lewisbuilder_key {
     font-family: monospace;
 }

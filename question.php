@@ -28,6 +28,8 @@ global $CFG;
 require_once($CFG->dirroot . '/question/type/questionbase.php');
 
 use qtype_lewisbuilder\local\checker;
+use qtype_lewisbuilder\local\organic_checker;
+use qtype_lewisbuilder\local\skeleton;
 use qtype_lewisbuilder\local\structure;
 
 /**
@@ -37,8 +39,19 @@ use qtype_lewisbuilder\local\structure;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class qtype_lewisbuilder_question extends question_graded_automatically {
-    /** @var string The key, one version per line: "H2O = O | note". */
+    /** @var int Value of $mode: a Lewis structure is built. */
+    const LEWIS = 0;
+
+    /** @var int Value of $mode: the structure of an organic compound is built from its name. */
+    const BUILD = 1;
+
+    /** @var int Value of $mode: the name of an organic compound is typed for its structure. */
+    const NAME = 2;
+
+    /** @var string The key, one version per line: "H2O = O | note", or "2-methylbutane | note" for organic compounds. */
     public $structures;
+    /** @var int What the student does, see the constants. */
+    public $mode = self::LEWIS;
     /** @var int Must the formal charges be shown? */
     public $showformal = 0;
     /** @var int Show how many valence electrons have been drawn? */
@@ -67,9 +80,10 @@ class qtype_lewisbuilder_question extends question_graded_automatically {
      * The versions: one per non-empty line of the key. Lines starting with # are comments.
      *
      * @param string $text the stored key text
+     * @param bool $organic are there only names, no structures?
      * @return array of ['formula' => string, 'structure' => string, 'note' => string]
      */
-    public static function split_versions(string $text): array {
+    public static function split_versions(string $text, bool $organic = false): array {
         $out = [];
         foreach (preg_split('/\R/u', $text) as $line) {
             $line = trim($line);
@@ -77,7 +91,7 @@ class qtype_lewisbuilder_question extends question_graded_automatically {
                 continue;
             }
             [$key, $note] = array_map('trim', explode('|', $line, 2) + [1 => '']);
-            [$formula, $structure] = array_map('trim', explode('=', $key, 2) + [1 => '']);
+            [$formula, $structure] = $organic ? [$key, ''] : array_map('trim', explode('=', $key, 2) + [1 => '']);
             $out[] = ['formula' => $formula, 'structure' => $structure, 'note' => $note];
         }
         return $out;
@@ -89,23 +103,26 @@ class qtype_lewisbuilder_question extends question_graded_automatically {
      * @return array ['formula' => string, 'structure' => string, 'note' => string]
      */
     public function get_version(): array {
-        $v = self::split_versions((string)$this->structures);
+        $v = self::split_versions((string)$this->structures, (bool)$this->mode);
         return $v[min($this->versionindex, count($v) - 1)];
     }
 
     /**
      * Checks drawings against the key of this attempt's version.
      *
-     * @return checker
+     * @return checker|organic_checker
      */
-    public function get_checker(): checker {
+    public function get_checker(): checker|organic_checker {
         $v = $this->get_version();
+        if ($this->mode) {
+            return new organic_checker($v['formula']);
+        }
         return new checker($v['formula'], $v['structure'], (bool)$this->showformal);
     }
 
     #[\Override]
     public function get_num_variants() {
-        return max(1, count(self::split_versions((string)$this->structures)));
+        return max(1, count(self::split_versions((string)$this->structures, (bool)$this->mode)));
     }
 
     #[\Override]
@@ -143,14 +160,24 @@ class qtype_lewisbuilder_question extends question_graded_automatically {
     #[\Override]
     public function format_text($text, $format, $qa, $component, $filearea, $itemid, $clean = false) {
         $v = $this->get_version();
-        $text = str_replace(['{formula}', '{note}'], [s($v['formula']), s($v['note'])], (string)$text);
+        $shown = s($this->shown_formula());
+        $text = str_replace(['{formula}', '{name}', '{note}'], [$shown, $shown, s($v['note'])], (string)$text);
         return parent::format_text($text, $format, $qa, $component, $filearea, $itemid, $clean);
+    }
+
+    /**
+     * The formula or the name of this attempt's version.
+     *
+     * @return string
+     */
+    public function shown_formula(): string {
+        return preg_split('/\s+or\s+/', $this->get_version()['formula'])[0];
     }
 
     #[\Override]
     public function get_question_summary() {
         return $this->html_to_text(
-            str_replace('{formula}', s($this->get_version()['formula']), $this->questiontext),
+            str_replace(['{formula}', '{name}'], s($this->shown_formula()), $this->questiontext),
             $this->questiontextformat
         );
     }
@@ -162,11 +189,14 @@ class qtype_lewisbuilder_question extends question_graded_automatically {
 
     #[\Override]
     public function get_correct_response() {
-        return ['answer' => $this->get_checker()->keys[0]->to_json()];
+        return ['answer' => (int)$this->mode === self::NAME ? $this->shown_formula() : $this->get_checker()->keys[0]->to_json()];
     }
 
     #[\Override]
     public function is_complete_response(array $response) {
+        if ((int)$this->mode === self::NAME) {
+            return trim($response['answer'] ?? '') !== '';
+        }
         return structure::from_json($response['answer'] ?? null) !== null;
     }
 
@@ -177,7 +207,8 @@ class qtype_lewisbuilder_question extends question_graded_automatically {
 
     #[\Override]
     public function get_validation_error(array $response) {
-        return $this->is_complete_response($response) ? '' : get_string('pleasedraw', 'qtype_lewisbuilder');
+        $error = (int)$this->mode === self::NAME ? 'pleasename' : 'pleasedraw';
+        return $this->is_complete_response($response) ? '' : get_string($error, 'qtype_lewisbuilder');
     }
 
     #[\Override]
@@ -187,7 +218,15 @@ class qtype_lewisbuilder_question extends question_graded_automatically {
 
     #[\Override]
     public function summarise_response(array $response) {
-        return structure::from_json($response['answer'] ?? null)?->summary();
+        if ((int)$this->mode === self::NAME) {
+            return trim($response['answer'] ?? '') ?: null;
+        }
+        $drawn = structure::from_json($response['answer'] ?? null);
+        if ($drawn && (int)$this->mode === self::BUILD) {
+            $names = skeleton::names($drawn);
+            return $names ? end($names)->write() : $drawn->summary();
+        }
+        return $drawn?->summary();
     }
 
     /**
@@ -197,6 +236,9 @@ class qtype_lewisbuilder_question extends question_graded_automatically {
      * @return array see checker::grade()
      */
     public function grade_details(array $response): array {
+        if ((int)$this->mode === self::NAME) {
+            return $this->get_checker()->grade_name(trim($response['answer'] ?? ''));
+        }
         $drawn = structure::from_json($response['answer'] ?? null);
         return $drawn ? $this->get_checker()->grade($drawn) : ['fraction' => 0.0, 'codes' => []];
     }

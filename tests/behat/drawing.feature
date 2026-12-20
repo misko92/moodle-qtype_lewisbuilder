@@ -22,6 +22,8 @@ Feature: Drawing a Lewis structure
     And the following "questions" exist:
       | questioncategory | qtype        | name  | template |
       | Test questions   | lewisbuilder | Water | water    |
+      | Test questions   | lewisbuilder | Build | build    |
+      | Test questions   | lewisbuilder | Name  | name     |
     And the following "activities" exist:
       | activity | name   | course | idnumber |
       | quiz     | Quiz 1 | C1     | quiz1    |
@@ -55,11 +57,37 @@ Feature: Drawing a Lewis structure
     And I should see "H2O has this many H atoms: 2. Your drawing has 0."
     And I should see "A correct structure:"
 
+  Scenario: A student builds the structure of an organic compound by tapping carbon atoms
+    Given the following "activities" exist:
+      | activity | name   | course | idnumber |
+      | quiz     | Quiz 2 | C1     | quiz2    |
+    And quiz "Quiz 2" contains the following questions:
+      | question | page |
+      | Build    | 1    |
+    And I am on the "Quiz 2" "quiz activity" page logged in as "student"
+    And I press "Attempt quiz"
+    When I click on "//*[@data-region='board']/*[name()='svg']" "xpath_element"
+    And I click on "//*[name()='g'][1]" "xpath_element" in the "[data-region=board]" "css_element"
+    And I click on "//*[name()='g'][1]" "xpath_element" in the "[data-region=board]" "css_element"
+    And I click on "//*[name()='g'][1]" "xpath_element" in the "[data-region=board]" "css_element"
+    And I click on "//*[name()='g'][2]" "xpath_element" in the "[data-region=board]" "css_element"
+    Then "//*[name()='g'][5]" "xpath_element" should exist in the "[data-region=board]" "css_element"
+    And I press "Finish attempt ..."
+    And I press "Submit all and finish"
+    And I click on "Submit all and finish" "button" in the "Submit all your answers and finish?" "dialogue"
+    And I should see "check which bonds are single, double or triple"
+    And I should see "The structure you built is 2-methylbutane."
+
   Scenario: A teacher is told what is wrong with a structure
     Given I am on the "Water" "core_question > edit" page logged in as "teacher"
     When I set the field "Structures" to "H2O = N"
     And I press "id_submitbutton"
     Then I should see "Line 1: The formula H2O and the structure do not have the same atoms and charge"
+    And I set the field "What students do" to "Organic: type the name of the structure"
+    And I set the field "Structures" to "3-methyl-2-butene"
+    And I press "id_submitbutton"
+    And I should see "This is not the IUPAC name of the compound. Use 2-methyl-2-butene."
+    And I set the field "What students do" to "Build a Lewis structure"
     And I set the field "Structures" to "NH3 = N"
     And I press "id_submitbutton"
     And I should see "Water" in the "categoryquestions" "table"

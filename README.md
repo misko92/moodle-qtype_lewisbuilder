@@ -32,3 +32,17 @@ Hints after an attempt name the problem (electron count, octets, arrangement, ch
 ## License
 
 GNU GPL v3 or later.
+
+## Organic compounds
+
+Since 0.3.0 the setting "What students do" has two more choices:
+
+- **Build the structure from the name.** Tapping an atom attaches another one to it, and the hydrogen atoms fill in by themselves.
+- **Type the name of the structure.** Old and new number styles (2-butanol, butan-2-ol) are both right. For a wrong name the
+  feedback draws the compound that the typed name belongs to.
+
+The key is only the name, one compound per line: `2-methylbutane | note`, or `propanone or acetone` to accept a common name too.
+The form says so when the name in the key is not the IUPAC name. Both kinds are all or nothing.
+
+Chains and single rings of up to 10 carbon atoms work, with alkyl branches, halogens, double and triple bonds, alcohols,
+aldehydes, ketones, carboxylic acids, esters, ethers and amines. Benzene rings and cis/trans are not checked.

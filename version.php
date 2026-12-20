@@ -25,8 +25,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'qtype_lewisbuilder';
-$plugin->version = 2026122001;
+$plugin->version = 2026122100;
 $plugin->requires = 2026042000; // Moodle 5.2.
 $plugin->supported = [502, 503];
 $plugin->maturity = MATURITY_ALPHA;
-$plugin->release = '0.2.0';
+$plugin->release = '0.3.0';
